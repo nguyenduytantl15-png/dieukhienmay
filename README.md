@@ -24,8 +24,14 @@
 - Điện thoại: tab **Qua Internet** → nhập ID + mật khẩu. Dùng 4G hay Wi-Fi khác đều được.
 - Nên đặt mật khẩu cố định dài (8 số trở lên) trong `matkhau.txt` khi dùng qua Internet.
 
-## Mật khẩu cố định (cho máy nhà)
-Tạo file `matkhau.txt` đặt cạnh file `.exe`, ghi mật khẩu vào (ví dụ `246810`). Lần sau mật khẩu không đổi, app có thể "Nhớ mật khẩu".
+## Mật khẩu & khởi động cùng Windows
+- Lần đầu chạy, chương trình tự tạo **mật khẩu cố định 8 số** (lưu trong `matkhau.txt`) và tự bật **khởi động cùng Windows**.
+- Trong cửa sổ chương trình: phím **K** bật/tắt khởi động cùng Windows, **P** đổi mật khẩu, **I** hiện lại thông tin.
+- Chương trình **chạy ẩn**: không hiện cửa sổ đen, chỉ có một biểu tượng nhỏ ở **khay hệ thống** (góc phải thanh Taskbar, cạnh đồng hồ — có thể bấm mũi tên ⌃ để thấy).
+- **Bấm chuột phải** vào biểu tượng đó để: xem ID/mật khẩu, hiện/ẩn cửa sổ, bật tắt khởi động cùng Windows, hoặc Thoát.
+- Lần chạy đầu tiên sẽ hiện một hộp thoại báo ID và mật khẩu.
+- Muốn chạy hiện cửa sổ như trước: tạo file `caidat.json` cạnh file .exe với nội dung `{"hidden": false}`.
+- Nên để file .exe ở một thư mục cố định (ví dụ `D:\DieuKhienMay`) rồi mới chạy lần đầu.
 
 ## Thao tác
 | Chế độ Touchpad | Chế độ Chạm trực tiếp |

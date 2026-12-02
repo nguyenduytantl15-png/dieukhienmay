@@ -103,7 +103,7 @@ async function findUrl(id){
       if(/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(d.url) && (!best || m.time >= best.time)) best = {url:d.url, time:m.time};
     }catch(e){}
   }
-  if(!best) throw new Error('Không tìm thấy máy có ID này, hoặc máy tính chưa mở chương trình');
+  if(!best) throw new Error('Không tìm thấy máy có ID này. Trên máy tính phải có dòng "Internet: SẴN SÀNG" mới kết nối qua Internet được.');
   return best.url;
 }
 
