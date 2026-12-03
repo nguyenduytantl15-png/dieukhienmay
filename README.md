@@ -47,3 +47,40 @@ Cả hai chế độ: chạm 2 ngón = chuột phải, kéo 2 ngón = cuộn, ch
 - Nếu Windows Defender chặn file .exe (hay gặp với file đóng gói PyInstaller): chọn "More info → Run anyway", hoặc chạy bằng Python: cài Python, rồi bấm đúp `pc/chay.bat`.
 - Không điều khiển được cửa sổ chạy quyền Admin / hộp thoại UAC, trừ khi chạy chương trình bằng "Run as administrator".
 - Chỉ hiện màn hình chính nếu máy có nhiều màn hình.
+
+
+## Bật máy tính qua mạng (Wake-on-LAN)
+Chỉ hoạt động khi **điện thoại cùng Wi-Fi** với máy tính (không bật được qua 4G).
+
+Chuẩn bị 1 lần trên máy tính:
+1. **BIOS/UEFI**: vào mục Power, bật "Wake on LAN" / "Power On By PCI-E" / "Resume by PCI-E".
+2. **Windows**: Device Manager → Network adapters → card mạng → Properties:
+   - Tab **Power Management**: tích "Allow this device to wake the computer".
+   - Tab **Advanced**: bật "Wake on Magic Packet".
+3. Nên **tắt Fast Startup** (Control Panel → Power Options → Choose what the power buttons do → bỏ tích "Turn on fast startup"), vì Fast Startup thường chặn Wake-on-LAN.
+4. Máy nối mạng bằng **dây LAN** thì ổn định nhất; nhiều card Wi-Fi không hỗ trợ Wake-on-LAN.
+
+Dùng trên điện thoại: tab **Cùng Wi-Fi** → nhập **MAC** (hiện ở cửa sổ chương trình, dòng "MAC") → bấm **⏻ Bật máy tính** → chờ 30–60 giây → bấm **Kết nối**. Sau lần kết nối Wi-Fi đầu tiên, app tự nhớ MAC nên lần sau không cần nhập lại.
+
+## Bật máy tính qua Internet (dùng điện thoại cũ làm trung gian)
+APK này có 2 biểu tượng: **Điều Khiển Máy** và **Bật Máy Ở Nhà**.
+
+Chuẩn bị một điện thoại Android cũ để ở nhà:
+1. Cài cùng APK này, mở biểu tượng **Bật Máy Ở Nhà**.
+2. Nhập **ID** và **MAC** của máy tính (giống thông tin trên cửa sổ PC), bấm **Bắt đầu chờ lệnh**.
+3. Bấm **Tắt tối ưu pin** và chọn Cho phép, để điện thoại không tự tắt app.
+4. Cắm sạc, nối Wi-Fi nhà (cùng mạng với máy tính), để yên.
+
+Khi ở xa: mở **Điều Khiển Máy** → tab **Qua Internet** → nhập ID → bấm **⏻ Bật máy tính**. Lệnh đi qua ntfy.sh tới điện thoại ở nhà, điện thoại đó phát tín hiệu Wake-on-LAN bật máy. Chờ ~1 phút rồi bấm Kết nối.
+
+Vẫn cần bật sẵn Wake-on-LAN trong BIOS và card mạng như phần trên. Máy tính nối dây LAN sẽ ổn định nhất.
+
+**Mã bảo vệ:** trong "Bật Máy Ở Nhà" có ô mật khẩu. Nếu nhập đúng mật khẩu máy tính thì chỉ người biết mật khẩu mới ra lệnh bật máy được (app gửi chuỗi mã hóa, không gửi mật khẩu thật). Khi ở xa, nhập mật khẩu vào ô Mật khẩu trước khi bấm Bật máy tính. Để trống cả hai nếu không cần.
+
+## Nút nguồn, Clipboard, Chép file (bản 4.2)
+Khi đang điều khiển, trên thanh công cụ có thêm 3 nút:
+- **⏻ Nguồn**: khóa màn hình, cho máy ngủ, đăng xuất, khởi động lại, tắt máy (bấm nút 2 lần để xác nhận).
+- **📋 Clipboard**: lấy nội dung copy từ máy tính về điện thoại, hoặc gửi từ điện thoại lên máy tính.
+- **📁 Chép file**: duyệt ổ đĩa/thư mục của máy tính, bấm file để tải về điện thoại (lưu ở thư mục Download), hoặc bấm "Gửi file" để đưa file từ điện thoại lên thư mục đang mở.
+
+Cập nhật: đổi `pc/server.py`, `pc/web/index.html` và thư mục `android`. Build lại cả .exe lẫn APK.

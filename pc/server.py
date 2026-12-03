@@ -5,7 +5,7 @@
 Chạy: python server.py   (cần: pip install pillow)
 """
 import sys, os, io, re, json, time, secrets, socket, threading, subprocess, urllib.request
-import struct, base64, hashlib
+import struct, base64, hashlib, string
 
 if os.name != "nt":
     print("Chương trình này chỉ chạy trên Windows.")
@@ -14,11 +14,11 @@ if os.name != "nt":
 import ctypes
 import ctypes.wintypes as wt
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, quote, unquote
 from PIL import ImageGrab, Image
 
 PORT = 8765
-VERSION = "4.0"
+VERSION = "4.3"
 
 # ---------- Thư mục ----------
 if getattr(sys, "frozen", False):
@@ -266,6 +266,94 @@ def encode_jpeg(raw, ow, oh, quality):
     img.save(buf, "JPEG", quality=quality)
     return buf.getvalue()
 
+# ---------- Nút nguồn ----------
+POWER_CMDS = {
+    "shutdown": "shutdown /s /t 0 /f",
+    "restart":  "shutdown /r /t 0 /f",
+    "logoff":   "shutdown /l",
+    "sleep":    "rundll32.exe powrprof.dll,SetSuspendState 0,1,0",
+    "lock":     "rundll32.exe user32.dll,LockWorkStation",
+}
+
+def do_power(action):
+    cmd = POWER_CMDS.get(action)
+    if cmd:
+        try:
+            subprocess.Popen(cmd, shell=True, creationflags=0x08000000)
+        except Exception:
+            pass
+
+# ---------- Clipboard (bộ nhớ tạm) ----------
+CF_UNICODETEXT = 13
+user32.GetClipboardData.restype = ctypes.c_void_p
+user32.SetClipboardData.restype = ctypes.c_void_p
+kernel32.GlobalLock.restype = ctypes.c_void_p
+kernel32.GlobalLock.argtypes = (ctypes.c_void_p,)
+kernel32.GlobalUnlock.argtypes = (ctypes.c_void_p,)
+kernel32.GlobalAlloc.restype = ctypes.c_void_p
+clip_lock = threading.Lock()
+
+def get_clipboard():
+    with clip_lock:
+        if not user32.OpenClipboard(0):
+            return ""
+        try:
+            h = user32.GetClipboardData(CF_UNICODETEXT)
+            if not h:
+                return ""
+            p = kernel32.GlobalLock(h)
+            if not p:
+                return ""
+            try:
+                return ctypes.c_wchar_p(p).value or ""
+            finally:
+                kernel32.GlobalUnlock(h)
+        finally:
+            user32.CloseClipboard()
+
+def set_clipboard(text):
+    text = text or ""
+    with clip_lock:
+        if not user32.OpenClipboard(0):
+            return
+        try:
+            user32.EmptyClipboard()
+            buf = ctypes.create_unicode_buffer(text)
+            size = ctypes.sizeof(buf)
+            h = kernel32.GlobalAlloc(0x0042, size)   # GMEM_MOVEABLE | GMEM_ZEROINIT
+            if not h:
+                return
+            dst = kernel32.GlobalLock(h)
+            ctypes.memmove(dst, buf, size)
+            kernel32.GlobalUnlock(h)
+            user32.SetClipboardData(CF_UNICODETEXT, h)
+        finally:
+            user32.CloseClipboard()
+
+# ---------- Duyệt / đọc thư mục để chép file ----------
+def list_dir(path):
+    if not path:
+        drives = [d + ":\\" for d in string.ascii_uppercase if os.path.exists(d + ":\\")]
+        return {"ok": True, "path": "", "parent": None, "drives": drives, "dirs": [], "files": []}
+    path = os.path.abspath(path)
+    dirs, files = [], []
+    try:
+        for name in os.listdir(path):
+            full = os.path.join(path, name)
+            try:
+                if os.path.isdir(full):
+                    dirs.append(name)
+                else:
+                    files.append({"name": name, "size": os.path.getsize(full)})
+            except Exception:
+                pass
+    except Exception as e:
+        return {"ok": False, "msg": "Không mở được thư mục: %s" % e}
+    dirs.sort(key=str.lower)
+    files.sort(key=lambda x: x["name"].lower())
+    parent = "" if len(path) <= 3 else os.path.dirname(path.rstrip("\\/"))
+    return {"ok": True, "path": path, "parent": parent, "drives": [], "dirs": dirs, "files": files}
+
 # ---------- Mật khẩu & phiên ----------
 PW_FILE = os.path.join(APP_DIR, "matkhau.txt")
 PASSWORD = None
@@ -335,10 +423,17 @@ def _kill_child_with_me(proc):
         pass
 
 def find_cloudflared():
-    for d in (APP_DIR, RES_DIR):
-        p = os.path.join(d, "cloudflared.exe")
-        if os.path.exists(p):
-            return p
+    import shutil
+    stable = os.path.join(APP_DIR, "cloudflared.exe")   # chỗ cố định cạnh file .exe
+    if os.path.exists(stable):
+        return stable
+    bundled = os.path.join(RES_DIR, "cloudflared.exe")  # bản kèm trong .exe (thư mục tạm, đổi mỗi lần chạy)
+    if os.path.exists(bundled):
+        try:
+            shutil.copy2(bundled, stable)   # chép ra chỗ cố định để Windows Firewall chỉ hỏi 1 lần
+            return stable
+        except Exception:
+            return bundled
     return None
 
 CF_URL = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
@@ -503,6 +598,12 @@ def ws_reader(sess):
                 sess.cfg["w"] = max(0, min(4000, int(m.get("w", 1280))))
                 sess.cfg["fps"] = max(1, min(30, int(m.get("fps", 20))))
             sess.force = True
+        elif t == "power":
+            do_power(m.get("a"))
+        elif t == "setclip":
+            set_clipboard(str(m.get("s", ""))[:200000])
+        elif t == "getclip":
+            sess.send_text({"t": "clip", "s": get_clipboard()[:200000]})
         elif t == "p":
             sess.send_text({"t": "p", "ts": m.get("ts")})
     sess.alive = False
@@ -626,7 +727,15 @@ class Handler(BaseHTTPRequestHandler):
             if not self._token_ok(qs):
                 return self._json(403, {"ok": False})
             w, h = screen_size()
-            self._json(200, {"ok": True, "w": w, "h": h})
+            self._json(200, {"ok": True, "w": w, "h": h, "mac": MY_MAC})
+        elif u.path == "/fs":
+            if not self._token_ok(qs):
+                return self._json(403, {"ok": False})
+            self._json(200, list_dir(qs.get("path", [""])[0]))
+        elif u.path == "/download":
+            if not self._token_ok(qs):
+                return self._json(403, {"ok": False})
+            self._download(qs.get("path", [""])[0])
         elif u.path == "/ws":
             if not self._token_ok(qs):
                 return self._json(403, {"ok": False})
@@ -655,7 +764,7 @@ class Handler(BaseHTTPRequestHandler):
                     FAILS.pop(ip, None)
                 w, h = screen_size()
                 print("  [+] %s  Điện thoại đã kết nối: %s" % (time.strftime("%H:%M:%S"), ip))
-                return self._json(200, {"ok": True, "token": tok, "w": w, "h": h})
+                return self._json(200, {"ok": True, "token": tok, "w": w, "h": h, "mac": MY_MAC})
             with fail_lock:
                 GLOBAL_FAILS.append(now)
                 rec[0] += 1
@@ -663,6 +772,10 @@ class Handler(BaseHTTPRequestHandler):
                     rec = [0, now + 60]
                 FAILS[ip] = rec
             return self._json(403, {"ok": False, "msg": "Sai mật khẩu"})
+        elif u.path == "/upload":
+            if not self._token_ok(qs):
+                return self._json(403, {"ok": False})
+            self._upload(qs)
         elif u.path == "/input":
             if not self._token_ok(qs):
                 return self._json(403, {"ok": False})
@@ -677,6 +790,46 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, res)
         else:
             self._json(404, {"ok": False})
+
+    def _download(self, path):
+        if not path or not os.path.isfile(path):
+            return self._json(404, {"ok": False, "msg": "Không thấy file"})
+        try:
+            size = os.path.getsize(path)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(size))
+            self.send_header("Content-Disposition",
+                             "attachment; filename*=UTF-8''" + quote(os.path.basename(path)))
+            self.end_headers()
+            with open(path, "rb") as f:
+                while True:
+                    b = f.read(65536)
+                    if not b:
+                        break
+                    self.wfile.write(b)
+        except (OSError, ConnectionError):
+            pass
+
+    def _upload(self, qs):
+        dest = qs.get("dir", [""])[0]
+        name = os.path.basename(unquote(self.headers.get("X-Filename", "")))
+        n = int(self.headers.get("Content-Length") or 0)
+        if not dest or not os.path.isdir(dest) or not name or n <= 0 or n > 5_000_000_000:
+            return self._json(400, {"ok": False, "msg": "Thiếu thông tin hoặc thư mục không hợp lệ"})
+        try:
+            out = os.path.join(dest, name)
+            remaining = n
+            with open(out, "wb") as f:
+                while remaining > 0:
+                    chunk = self.rfile.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    remaining -= len(chunk)
+            self._json(200, {"ok": True, "saved": out})
+        except Exception as e:
+            self._json(500, {"ok": False, "msg": str(e)})
 
     def _websocket(self):
         key = self.headers.get("Sec-WebSocket-Key")
@@ -766,6 +919,28 @@ def local_ips():
     except Exception:
         pass
     return ips or ["(không tìm thấy - kiểm tra Wi-Fi)"]
+
+MAC_RE = re.compile(r"([0-9A-Fa-f]{2}-){5}[0-9A-Fa-f]{2}")
+
+def get_mac(target_ip):
+    """Lấy địa chỉ MAC của card mạng đang nối Wi-Fi (để điện thoại dùng Wake-on-LAN)."""
+    try:
+        out = subprocess.run(["ipconfig", "/all"], capture_output=True, timeout=8,
+                             creationflags=0x08000000).stdout.decode("utf-8", "ignore")
+    except Exception:
+        return None
+    cur_mac = None
+    for line in out.splitlines():
+        if line and not line[0].isspace() and line.rstrip().endswith(":"):
+            cur_mac = None            # bắt đầu một card mạng mới
+        m = MAC_RE.search(line)
+        if m:
+            cur_mac = m.group(0).replace("-", ":").upper()
+        if target_ip and target_ip in line and cur_mac:
+            return cur_mac
+    return None
+
+MY_MAC = None
 
 # ---------- Chạy ẩn: biểu tượng khay hệ thống (system tray) ----------
 def info_text(ips):
@@ -900,6 +1075,8 @@ def print_banner(ips):
         print("                %s" % ip)
     print("  Mật khẩu   :  %s" % PASSWORD)
     print("  Khởi động cùng Windows: %s" % ("BẬT" if autostart_get() else "TẮT"))
+    print("  MAC (để bật máy):  %s" % (MY_MAC or "không đọc được"))
+    print("  Tính năng: điều khiển, nút nguồn, clipboard, chép file")
     print("-" * 56)
     print("  Phím tắt trong cửa sổ này:")
     print("   [K] Bật/tắt khởi động cùng Windows")
@@ -960,6 +1137,8 @@ def main():
     if startup:
         time.sleep(5)   # chờ mạng sẵn sàng sau khi mở máy
     ips = local_ips()
+    global MY_MAC
+    MY_MAC = get_mac(ips[0])
     print_banner(ips)
     if NEW_PW:
         print("  (Mật khẩu cố định đã lưu vào matkhau.txt - nhấn P để đổi)")

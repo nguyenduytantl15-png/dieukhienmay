@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#0b0f14;color:#e6edf3;font-family:system-ui,Roboto,sans-serif;display:flex;align-items:center;justify-content:center;padding:18px}
+.card{width:100%;max-width:380px;background:#151b23;border:1px solid #2a3340;border-radius:16px;padding:22px}
+h1{font-size:21px;margin:0 0 4px}
+.sub{color:#9da7b3;font-size:14px;margin-bottom:14px}
+label{display:block;font-size:14px;color:#9da7b3;margin:12px 0 4px}
+input{width:100%;font-size:19px;padding:12px;border-radius:10px;border:1px solid #2a3340;background:#0b0f14;color:#fff}
+#id{letter-spacing:3px;text-align:center}
+button{margin-top:16px;width:100%;font-size:18px;padding:13px;border:0;border-radius:10px;font-weight:600;color:#fff}
+#go{background:#3fb950}#go.on{background:#da3633}
+#bat{background:#1c2430;border:1px solid #2a3340;font-size:15px;margin-top:8px}
+.state{margin-top:14px;padding:12px;border-radius:10px;background:#0b0f14;border:1px solid #2a3340;font-size:15px;text-align:center}
+.state .on{color:#3fb950}.state .off{color:#9da7b3}
+.help{font-size:13px;color:#9da7b3;line-height:1.55;margin-top:16px;border-top:1px solid #2a3340;padding-top:10px}
+.help b{color:#e6edf3}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>⏻ Bật Máy Ở Nhà</h1>
+  <div class="sub">Cài app này trên điện thoại để sẵn ở nhà (cùng Wi-Fi với máy tính). Nó chờ lệnh và bật máy giúp bạn.</div>
+
+  <label>ID máy tính (hiện ở cửa sổ chương trình trên PC)</label>
+  <input id="id" type="tel" placeholder="123 456 789" autocomplete="off">
+  <label>Địa chỉ MAC của máy tính (dòng "MAC")</label>
+  <input id="mac" type="text" placeholder="VD: 1A:2B:3C:4D:5E:6F" autocomplete="off">
+
+  <label>Mật khẩu máy tính (để chống người lạ bật máy)</label>
+  <input id="pw" type="tel" placeholder="Để trống nếu không cần mã bảo vệ" autocomplete="off">
+  <button id="go">▶ Bắt đầu chờ lệnh</button>
+  <button id="bat">🔋 Tắt tối ưu pin cho app (nên bật)</button>
+  <div class="state" id="state">—</div>
+
+  <div class="help">
+    <b>Cách dùng:</b><br>
+    1. Nhập ID và MAC của máy tính (cùng thông tin như trên máy).<br>
+    2. Bấm <b>Bắt đầu chờ lệnh</b>, rồi bấm <b>Tắt tối ưu pin</b> và chọn Cho phép — để điện thoại không tự tắt app.<br>
+    3. Cắm sạc, để điện thoại ở nhà, kết nối Wi-Fi.<br>
+    4. Từ điện thoại chính, mở app Điều Khiển Máy → tab Qua Internet → bấm <b>⏻ Bật máy tính</b>.<br>
+    Máy tính vẫn phải bật sẵn Wake-on-LAN trong BIOS và card mạng.<br>
+    <b>Mật khẩu</b>: nhập đúng mật khẩu máy tính thì chỉ người biết mật khẩu mới bật máy được. Để trống thì ai có ID cũng bật được.
+  </div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const App = window.App || null;
+const fmtId = v => v.replace(/\D/g, '').slice(0, 9).replace(/(\d{3})(?=\d)/g, '$1 ');
+$('#id').addEventListener('input', () => { $('#id').value = fmtId($('#id').value); });
+
+function load(){
+  try{
+    $('#id').value = fmtId(App ? App.getCfg('id') : '');
+    $('#mac').value = App ? App.getCfg('mac') : '';
+    $('#pw').value = App ? App.getCfg('pw') : '';
+  }catch(e){}
+  render();
+}
+function render(){
+  let running = false, last = 0;
+  try{ running = App && App.isRunning(); last = App ? App.lastWake() : 0; }catch(e){}
+  const go = $('#go');
+  go.textContent = running ? '■ Dừng' : '▶ Bắt đầu chờ lệnh';
+  go.classList.toggle('on', running);
+  let t = running ? '<span class="on">● Đang chạy, chờ lệnh bật máy</span>' : '<span class="off">○ Đang dừng</span>';
+  if(last){ const d = new Date(last); t += '<br><span class="off">Lần bật gần nhất: ' + d.toLocaleString('vi') + '</span>'; }
+  $('#state').innerHTML = t;
+}
+$('#go').onclick = () => {
+  if(!App){ $('#state').textContent = 'Chỉ chạy được trong app, không chạy trên trình duyệt.'; return; }
+  if(App.isRunning()){ App.stopRelay(); setTimeout(render, 300); return; }
+  const id = $('#id').value.replace(/\D/g, ''), mac = $('#mac').value.trim();
+  if(id.length !== 9){ $('#state').textContent = 'ID gồm 9 chữ số.'; return; }
+  if(!/^([0-9a-fA-F]{2}[:\-\s]){5}[0-9a-fA-F]{2}$/.test(mac)){ $('#state').textContent = 'Nhập MAC đúng dạng, ví dụ 1A:2B:3C:4D:5E:6F.'; return; }
+  App.startRelay(id, mac, $('#pw').value.trim());
+  setTimeout(render, 400);
+};
+$('#bat').onclick = () => { if(App && App.ignoreBattery) App.ignoreBattery(); };
+document.addEventListener('visibilitychange', () => { if(!document.hidden) render(); });
+load();
+</script>
+</body>
+</html>

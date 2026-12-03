@@ -1,23 +1,34 @@
 package vn.tan.dieukhien;
 
 import android.app.Activity;
+import android.app.DownloadManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.net.Uri;
+import android.os.Environment;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.WindowManager;
+import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
+import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private static final String HOME = "file:///android_asset/connect.html";
     private WebView web;
+    private ValueCallback<Uri[]> filePick;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -42,7 +53,51 @@ public class MainActivity extends Activity {
                 }
             }
         });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                filePick = cb;
+                try {
+                    Intent i = params.createIntent();
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    startActivityForResult(i, 101);
+                } catch (Exception e) {
+                    filePick = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+
+        web.setDownloadListener(new DownloadListener() {
+            @Override
+            public void onDownloadStart(String url, String ua, String cd, String mime, long len) {
+                try {
+                    String name = URLUtil.guessFileName(url, cd, mime);
+                    DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                    req.setMimeType(mime);
+                    req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                    req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                    DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                    dm.enqueue(req);
+                    Toast.makeText(MainActivity.this, "Đang tải về: " + name, Toast.LENGTH_SHORT).show();
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Không tải được file", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
         web.loadUrl(HOME);
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == 101) {
+            Uri[] r = null;
+            if (res == RESULT_OK && data != null && data.getData() != null)
+                r = new Uri[]{data.getData()};
+            if (filePick != null) { filePick.onReceiveValue(r); filePick = null; }
+        }
     }
 
     private void goHome() {
@@ -84,6 +139,40 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setCfg(String key, String value) {
             getSharedPreferences("cfg", MODE_PRIVATE).edit().putString(key, value).apply();
+        }
+
+        @JavascriptInterface
+        public String wakeToken(String id, String pw) { return Wol.token(id, pw); }
+
+        @JavascriptInterface
+        public boolean wakePc(final String mac) {
+            if (Wol.parse(mac) == null) return false;
+            new Thread(new Runnable() { public void run() { Wol.send(mac); } }).start();
+            return true;
+        }
+
+        @JavascriptInterface
+        public String getClip() {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
+                    CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(MainActivity.this);
+                    return t == null ? "" : t.toString();
+                }
+            } catch (Exception e) { }
+            return "";
+        }
+
+        @JavascriptInterface
+        public void setClip(final String text) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        cm.setPrimaryClip(ClipData.newPlainText("dkm", text));
+                    } catch (Exception e) { }
+                }
+            });
         }
 
         @JavascriptInterface

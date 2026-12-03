@@ -21,6 +21,9 @@ button{margin-top:16px;width:100%;font-size:18px;padding:13px;border:0;border-ra
 .err{color:#ff7b72;font-size:14px;margin-top:10px;min-height:18px}
 .recent{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .recent span{background:#1c2430;border:1px solid #2a3340;border-radius:20px;padding:6px 12px;font-size:14px}
+#wakeNet{background:#1c2430;border:1px solid #2a3340;color:#e6edf3;margin-top:10px;font-size:15px}
+#wake{background:#1c2430;border:1px solid #2a3340;color:#e6edf3;margin-top:8px}
+#mac{letter-spacing:1px}
 .help{font-size:13px;color:#9da7b3;line-height:1.5;margin-top:16px;border-top:1px solid #2a3340;padding-top:10px}
 </style>
 </head>
@@ -33,6 +36,7 @@ button{margin-top:16px;width:100%;font-size:18px;padding:13px;border:0;border-ra
     <label>ID máy tính</label>
     <input id="id" type="tel" placeholder="123 456 789" autocomplete="off">
     <div class="recent" id="rNet"></div>
+    <button id="wakeNet">⏻ Bật máy tính (cần điện thoại ở nhà)</button>
   </div>
   <div id="pLan" style="display:none">
     <div class="row">
@@ -40,6 +44,9 @@ button{margin-top:16px;width:100%;font-size:18px;padding:13px;border:0;border-ra
       <div><label>Cổng</label><input id="port" type="tel" value="8765"></div>
     </div>
     <div class="recent" id="rLan"></div>
+    <label>Địa chỉ MAC (để bật máy từ xa)</label>
+    <input id="mac" type="text" inputmode="text" placeholder="VD: 1A:2B:3C:4D:5E:6F" autocomplete="off">
+    <button id="wake">⏻ Bật máy tính (Wake-on-LAN)</button>
   </div>
 
   <label>Mật khẩu</label>
@@ -50,13 +57,18 @@ button{margin-top:16px;width:100%;font-size:18px;padding:13px;border:0;border-ra
   <div class="help">
     Mở <b>DieuKhienMay.exe</b> trên máy tính, cửa sổ sẽ hiện <b>ID</b>, <b>IP</b> và <b>mật khẩu</b>.<br>
     • <b>Qua Internet</b>: dùng ở bất cứ đâu (4G, Wi-Fi khác).<br>
-    • <b>Cùng Wi-Fi</b>: nhanh và mượt hơn khi ở nhà.
+    • <b>Bật máy qua Internet</b>: cần một điện thoại cũ để ở nhà, cài app "Bật Máy Ở Nhà" và đang chạy.<br>
+    • <b>Cùng Wi-Fi</b>: nhanh và mượt hơn khi ở nhà.<br>
+    • <b>Bật máy tính</b>: chỉ dùng khi điện thoại cùng Wi-Fi với máy. Cần bật Wake-on-LAN trong BIOS và card mạng trước.
   </div>
 </div>
 <script>
 const $ = s => document.querySelector(s);
 const ls = (k, v) => { try{ if(v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); }catch(e){ return null; } };
 const getList = k => { try{ return JSON.parse(ls(k) || '[]'); }catch(e){ return []; } };
+const App = window.App || null;
+const cfgGet = k => { try{ return (App && App.getCfg) ? App.getCfg(k) : (ls(k) || ''); }catch(e){ return ''; } };
+const cfgSet = (k, v) => { try{ if(App && App.setCfg) App.setCfg(k, v); else ls(k, v); }catch(e){} };
 let mode = ls('mode') || 'net';
 const fmtId = v => { const d = v.replace(/\D/g, '').slice(0, 9); return d.replace(/(\d{3})(?=\d)/g, '$1 '); };
 
@@ -74,12 +86,14 @@ function drawRecent(){
     $(box).innerHTML = '';
     for(const v of getList(key)){
       const s = document.createElement('span'); s.textContent = f(v);
-      s.onclick = () => $(input).value = f(v); $(box).appendChild(s);
+      s.onclick = () => { $(input).value = f(v); if(input === '#ip') loadMac(); }; $(box).appendChild(s);
     }
   }
 }
 $('#id').value = fmtId(ls('id') || '');
 $('#ip').value = ls('ip') || ''; $('#port').value = ls('port') || '8765';
+function loadMac(){ $('#mac').value = cfgGet('wol_' + $('#ip').value.trim()) || ''; }
+$('#ip').addEventListener('input', loadMac); loadMac();
 $('#remember').checked = ls('remember') === '1';
 if($('#remember').checked) $('#pw').value = ls('pw') || '';
 setMode(mode); drawRecent();
@@ -107,7 +121,40 @@ async function findUrl(id){
   return best.url;
 }
 
+$('#wakeNet').onclick = async () => {
+  const id = $('#id').value.replace(/\D/g, '');
+  if(id.length !== 9){ $('#err').style.color = '#ff7b72'; $('#err').textContent = 'Nhập ID 9 chữ số trước.'; return; }
+  $('#err').style.color = '#9da7b3'; $('#err').textContent = 'Đang gửi lệnh bật máy…';
+  const pw = $('#pw').value.trim();
+  const body = (window.App && App.wakeToken) ? App.wakeToken(id, pw) : 'wake';
+  try{
+    await fetch('https://ntfy.sh/dkm-wake-' + id, {method:'POST', body});
+    $('#err').style.color = '#3fb950';
+    $('#err').textContent = 'Đã gửi lệnh. Nếu điện thoại ở nhà đang chạy "Bật Máy Ở Nhà", máy sẽ bật sau ~1 phút. Chờ rồi bấm Kết nối.';
+  }catch(e){ $('#err').style.color = '#ff7b72'; $('#err').textContent = 'Không gửi được lệnh (kiểm tra mạng).'; }
+};
+
+$('#wake').onclick = () => {
+  const mac = $('#mac').value.trim();
+  if(!/^([0-9a-fA-F]{2}[:\-\s]){5}[0-9a-fA-F]{2}$/.test(mac)){
+    $('#err').style.color = '#ff7b72';
+    $('#err').textContent = 'Nhập địa chỉ MAC đúng dạng, ví dụ 1A:2B:3C:4D:5E:6F. MAC hiện ở cửa sổ chương trình trên máy tính.';
+    return;
+  }
+  const ip = $('#ip').value.trim();
+  if(ip) cfgSet('wol_' + ip, mac);
+  if(App && App.wakePc){
+    App.wakePc(mac);
+    $('#err').style.color = '#3fb950';
+    $('#err').textContent = 'Đã gửi tín hiệu bật máy. Chờ ~30–60 giây cho máy khởi động rồi bấm Kết nối.';
+  } else {
+    $('#err').style.color = '#ff7b72';
+    $('#err').textContent = 'Tính năng này chỉ chạy trong app (không chạy trên trình duyệt).';
+  }
+};
+
 $('#go').onclick = async () => {
+  $('#err').style.color = '#ff7b72';
   const pw = $('#pw').value.trim();
   ls('remember', $('#remember').checked ? '1' : '0'); ls('pw', $('#remember').checked ? pw : '');
   if(mode === 'net'){

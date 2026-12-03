@@ -32,6 +32,19 @@ html,body{margin:0;height:100%;background:#0b0f14;color:#e6edf3;font-family:syst
 #pad button.dn{background:#2f81f7}
 #scroll{position:absolute;right:0;top:0;width:30px;display:none;background:linear-gradient(90deg,#0000,#ffffff14);border-left:1px dashed #ffffff30;color:#ffffff70;font-size:12px;flex-direction:column;justify-content:space-between;align-items:center;padding:6px 0;touch-action:none}
 #kb{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px;resize:none}
+#set,#power,#clip,#files{position:absolute;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:14px;z-index:5}
+.pcard{background:#151b23;border:1px solid #2a3340;border-radius:16px;padding:20px;width:100%;max-width:420px;max-height:100%;overflow:auto}
+.pcard h1{font-size:19px;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center}
+.pcard h1 .x{background:#1c2430;border:1px solid #2a3340;color:#e6edf3;border-radius:8px;width:36px;height:36px;font-size:16px}
+.pbtn{display:block;width:100%;margin-top:8px;padding:13px;border:1px solid #2a3340;border-radius:10px;background:#1c2430;color:#e6edf3;font-size:16px;text-align:left}
+.pbtn.danger{border-color:#da3633}.pbtn.confirm{background:#da3633;border-color:#da3633;color:#fff}
+#cliptext{width:100%;height:120px;font-size:15px;padding:10px;border-radius:10px;border:1px solid #2a3340;background:#0b0f14;color:#fff;resize:none}
+.frow{display:flex;gap:10px;margin-top:8px}.frow .pbtn{margin-top:0}
+#flist{margin-top:10px;max-height:52vh;overflow:auto}
+.fitem{display:flex;align-items:center;gap:10px;padding:11px 8px;border-bottom:1px solid #1c2430;font-size:15px;cursor:pointer}
+.fitem .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fitem .sz{color:#9da7b3;font-size:12px}
+#fpath{font-size:12px;color:#9da7b3;word-break:break-all;margin-bottom:6px;min-height:16px}
 #set{position:absolute;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:14px}
 #set .card{max-height:100%;overflow:auto;max-width:420px}
 #set label{display:block;margin:10px 0 4px;font-size:14px;color:#9da7b3}
@@ -74,6 +87,9 @@ html,body{margin:0;height:100%;background:#0b0f14;color:#e6edf3;font-family:syst
     <button id="bZo">−</button>
     <button id="bZoom">1.0x</button>
     <button id="bZi">＋</button>
+    <button id="bPower">⏻</button>
+    <button id="bClip">📋</button>
+    <button id="bFiles">📁</button>
     <span class="grow"></span>
     <span id="lat"></span>
     <button id="bRot" style="display:none">⟳</button>
@@ -83,6 +99,36 @@ html,body{margin:0;height:100%;background:#0b0f14;color:#e6edf3;font-family:syst
   </div>
   <button id="show">▴</button>
   <textarea id="kb" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+  <div id="power"><div class="pcard">
+    <h1>⏻ Nguồn máy tính <button class="x" data-close="power">✕</button></h1>
+    <button class="pbtn" data-pw="lock">🔒 Khóa màn hình</button>
+    <button class="pbtn" data-pw="sleep">🌙 Cho máy ngủ</button>
+    <button class="pbtn" data-pw="logoff">↪ Đăng xuất</button>
+    <button class="pbtn danger" data-pw="restart">🔄 Khởi động lại</button>
+    <button class="pbtn danger" data-pw="shutdown">⏻ Tắt máy</button>
+    <div style="font-size:13px;color:#9da7b3;margin-top:10px">Bấm một lần nữa vào nút để xác nhận.</div>
+  </div></div>
+  <div id="clip"><div class="pcard">
+    <h1>📋 Clipboard <button class="x" data-close="clip">✕</button></h1>
+    <textarea id="cliptext" placeholder="Nội dung ở đây…"></textarea>
+    <div class="frow">
+      <button class="pbtn" id="clipGet">⬇ Lấy từ máy tính</button>
+      <button class="pbtn" id="clipSend">⬆ Gửi lên máy tính</button>
+    </div>
+    <button class="pbtn" id="clipPhone" style="margin-top:8px">📱 Lấy clipboard điện thoại vào ô</button>
+    <div style="font-size:13px;color:#9da7b3;margin-top:10px">"Lấy từ máy tính" cũng chép luôn vào clipboard điện thoại để bạn dán chỗ khác.</div>
+  </div></div>
+  <div id="files"><div class="pcard">
+    <h1>📁 Chép file <button class="x" data-close="files">✕</button></h1>
+    <div id="fpath"></div>
+    <div class="frow">
+      <button class="pbtn" id="fUp">⬆ Gửi file từ điện thoại lên đây</button>
+      <button class="pbtn" id="fRefresh" style="flex:0 0 52px;text-align:center">⟳</button>
+    </div>
+    <input id="fInput" type="file" style="display:none">
+    <div id="flist"></div>
+    <div style="font-size:13px;color:#9da7b3;margin-top:8px">Bấm thư mục để mở, bấm file để tải về điện thoại (lưu ở thư mục Download).</div>
+  </div></div>
   <div id="set">
     <div class="card">
       <h1>⚙️ Cài đặt</h1>
@@ -126,6 +172,10 @@ function saveCfg(){
 }
 function vibrate(ms){ try{ if(App && App.vibrate) App.vibrate(ms); else if(navigator.vibrate) navigator.vibrate(ms); }catch(e){} }
 const now = () => performance.now();
+function saveMac(mac){   // lưu MAC theo IP để lần sau tự điền vào ô "Bật máy tính" (chỉ khi kết nối Wi-Fi)
+  if(!mac || !App || !App.setCfg) return;
+  if(/^\d{1,3}(\.\d{1,3}){3}$/.test(location.hostname)){ try{ App.setCfg('wol_' + location.hostname, mac); }catch(e){} }
+}
 
 let token = null, sw = 1920, sh = 1080;
 
@@ -136,7 +186,7 @@ async function login(pw){
     const r = await fetch('/login', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({pw})});
     const j = await r.json();
     if(!j.ok) throw new Error(j.msg || 'Sai mật khẩu');
-    token = j.token; setScreen(j.w, j.h);
+    token = j.token; setScreen(j.w, j.h); saveMac(j.mac);
     try{ sessionStorage.setItem('dk_tok', token); }catch(e){}
     start();
   }catch(e){ showLogin(e.message || 'Không kết nối được'); }
@@ -153,7 +203,7 @@ async function boot(){
   if(m){ history.replaceState(null, '', location.pathname); return login(decodeURIComponent(m[1])); }
   let t = null; try{ t = sessionStorage.getItem('dk_tok'); }catch(e){}
   if(t){
-    try{ const r = await fetch('/info?t=' + t); if(r.ok){ const j = await r.json(); token = t; setScreen(j.w, j.h); return start(); } }catch(e){}
+    try{ const r = await fetch('/info?t=' + t); if(r.ok){ const j = await r.json(); token = t; setScreen(j.w, j.h); saveMac(j.mac); return start(); } }catch(e){}
   }
   showLogin('');
 }
@@ -267,6 +317,7 @@ function connectWs(){
         const m = JSON.parse(e.data);
         if(m.t === 'c') serverCursor(m.x, m.y);
         else if(m.t === 'p') pingMs = Date.now() - m.ts;
+        else if(m.t === 'clip') onClip(m.s);
       }catch(err){}
       return;
     }
@@ -578,6 +629,88 @@ $('#sOk').onclick = () => {
   cfg.mode = $('#sMode').value; cfg.q = +$('#sQ').value; cfg.w = +$('#sW').value; cfg.fps = +$('#sF').value;
   cfg.sens = +$('#sS').value; cfg.sc = +$('#sSc').value;
   saveCfg(); applyCfgUI(); placeKeys(); sendCfg(); $('#set').style.display = 'none';
+};
+
+// ===== Bảng nguồn / clipboard / file =====
+function openOv(id){ kbClose(); $('#'+id).style.display='flex'; }
+function closeOv(id){ $('#'+id).style.display='none'; }
+for(const el of document.querySelectorAll('[data-close]')) el.onclick = () => closeOv(el.dataset.close);
+for(const id of ['power','clip','files']) $('#'+id).addEventListener('click', e => { if(e.target.id===id) closeOv(id); });
+bind($('#bPower'), () => openOv('power'));
+bind($('#bClip'), () => { openOv('clip'); });
+bind($('#bFiles'), () => { openOv('files'); loadFs(fsPath); });
+
+// nguồn: bấm 2 lần để xác nhận
+let pendPw = null, pwTimer = null;
+for(const b of document.querySelectorAll('#power [data-pw]')){
+  b.onclick = () => {
+    if(pendPw === b){
+      wsSend({t:'power', a:b.dataset.pw});
+      b.classList.remove('confirm'); pendPw = null; closeOv('power');
+      status('Đã gửi lệnh: ' + b.textContent.trim());
+    } else {
+      if(pendPw){ pendPw.classList.remove('confirm'); pendPw.textContent = pendPw.dataset.label; }
+      pendPw = b; b.dataset.label = b.textContent; b.textContent = '✓ Xác nhận: ' + b.textContent.trim();
+      b.classList.add('confirm'); vibrate(20);
+      clearTimeout(pwTimer); pwTimer = setTimeout(() => { if(pendPw){ pendPw.classList.remove('confirm'); pendPw.textContent = pendPw.dataset.label; pendPw = null; } }, 3000);
+    }
+  };
+}
+
+// clipboard
+function onClip(text){
+  $('#cliptext').value = text || '';
+  try{ if(App && App.setClip) App.setClip(text || ''); else if(navigator.clipboard) navigator.clipboard.writeText(text || ''); }catch(e){}
+  status('Đã lấy clipboard từ máy tính');
+}
+$('#clipGet').onclick = () => wsSend({t:'getclip'});
+$('#clipSend').onclick = () => { wsSend({t:'setclip', s:$('#cliptext').value}); status('Đã gửi clipboard lên máy tính'); };
+$('#clipPhone').onclick = () => { try{ $('#cliptext').value = (App && App.getClip) ? App.getClip() : $('#cliptext').value; }catch(e){} };
+
+// file manager
+let fsPath = '';
+function fmtSize(n){ if(n>=1073741824) return (n/1073741824).toFixed(1)+' GB'; if(n>=1048576) return (n/1048576).toFixed(1)+' MB'; if(n>=1024) return (n/1024).toFixed(0)+' KB'; return n+' B'; }
+async function loadFs(path){
+  $('#flist').innerHTML = '<div style="padding:12px;color:#9da7b3">Đang tải…</div>';
+  try{
+    const r = await fetch('/fs?t=' + token + '&path=' + encodeURIComponent(path || ''));
+    const j = await r.json();
+    if(!j.ok){ $('#flist').innerHTML = '<div style="padding:12px;color:#ff7b72">' + (j.msg||'Lỗi') + '</div>'; return; }
+    fsPath = j.path || '';
+    $('#fpath').textContent = fsPath || 'Chọn ổ đĩa:';
+    $('#fUp').style.opacity = fsPath ? '1' : '.4';
+    const box = $('#flist'); box.innerHTML = '';
+    const add = (icon, name, cls, fn, size) => {
+      const d = document.createElement('div'); d.className = 'fitem';
+      d.innerHTML = '<span>'+icon+'</span><span class="nm">'+name.replace(/</g,'&lt;')+'</span>'+(size!=null?'<span class="sz">'+fmtSize(size)+'</span>':'');
+      d.onclick = fn; box.appendChild(d);
+    };
+    if(!fsPath){ for(const dv of j.drives) add('💽', dv, '', () => loadFs(dv)); return; }
+    if(j.parent !== null && j.parent !== undefined) add('⬆', '.. (lên trên)', '', () => loadFs(j.parent));
+    for(const name of j.dirs) add('📁', name, '', () => loadFs(joinPath(fsPath, name)));
+    for(const f of j.files) add('📄', f.name, '', () => downloadFile(joinPath(fsPath, f.name)), f.size);
+  }catch(e){ $('#flist').innerHTML = '<div style="padding:12px;color:#ff7b72">Không kết nối được</div>'; }
+}
+function joinPath(a, b){ return a.replace(/[\\/]+$/, '') + '\\' + b; }
+function downloadFile(path){
+  const a = document.createElement('a');
+  a.href = '/download?t=' + token + '&path=' + encodeURIComponent(path);
+  a.download = ''; document.body.appendChild(a); a.click(); a.remove();
+  status('Đang tải file về điện thoại…');
+}
+$('#fRefresh').onclick = () => loadFs(fsPath);
+$('#fUp').onclick = () => { if(fsPath) $('#fInput').click(); };
+$('#fInput').onchange = async () => {
+  const f = $('#fInput').files[0]; if(!f || !fsPath) return;
+  status('Đang gửi ' + f.name + '…', true);
+  try{
+    const r = await fetch('/upload?t=' + token + '&dir=' + encodeURIComponent(fsPath), {
+      method:'POST', headers:{'X-Filename': encodeURIComponent(f.name)}, body:f });
+    const j = await r.json();
+    status(j.ok ? 'Đã gửi xong: ' + f.name : 'Lỗi: ' + (j.msg||''));
+    if(j.ok) loadFs(fsPath);
+  }catch(e){ status('Gửi file thất bại'); }
+  $('#fInput').value = '';
 };
 
 boot();
