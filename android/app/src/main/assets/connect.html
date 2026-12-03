@@ -105,20 +105,31 @@ function remember(listKey, val){
 }
 
 // Tra địa chỉ Internet hiện tại của máy tính theo ID
-async function findUrl(id){
+async function findUrls(id){
   const r = await fetch('https://ntfy.sh/dkm-v1-' + id + '/json?poll=1&since=12h', {cache:'no-store'});
   if(!r.ok) throw new Error('Không tra được ID (mạng có vấn đề?)');
   const lines = (await r.text()).trim().split('\n').filter(Boolean);
-  let best = null;
+  const arr = [];
   for(const l of lines){
     try{
       const m = JSON.parse(l); if(m.event !== 'message') continue;
       const d = JSON.parse(m.message);
-      if(/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(d.url) && (!best || m.time >= best.time)) best = {url:d.url, time:m.time};
+      if(/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(d.url)) arr.push({url:d.url, time:m.time});
     }catch(e){}
   }
-  if(!best) throw new Error('Không tìm thấy máy có ID này. Trên máy tính phải có dòng "Internet: SẴN SÀNG" mới kết nối qua Internet được.');
-  return best.url;
+  arr.sort((a, b) => b.time - a.time);   // mới nhất trước
+  const seen = new Set(), out = [];
+  for(const x of arr){ if(!seen.has(x.url)){ seen.add(x.url); out.push(x.url); } }
+  return out;
+}
+// kiểm tra địa chỉ còn sống không (địa chỉ cũ đã tắt sẽ không phân giải được tên miền)
+function alive(url){
+  return new Promise(res => {
+    const c = new AbortController(); const t = setTimeout(() => c.abort(), 4000);
+    fetch(url + '/favicon.ico', {mode:'no-cors', cache:'no-store', signal:c.signal})
+      .then(() => { clearTimeout(t); res(true); })
+      .catch(() => { clearTimeout(t); res(false); });
+  });
 }
 
 $('#wakeNet').onclick = async () => {
@@ -163,9 +174,18 @@ $('#go').onclick = async () => {
     ls('id', id); remember('recentNet', id);
     $('#err').textContent = 'Đang tìm máy tính…';
     try{
-      const url = await findUrl(id);
+      const urls = await findUrls(id);
+      if(!urls.length) throw new Error('Không tìm thấy máy có ID này. Trên máy tính chờ dòng "Internet: SẴN SÀNG" rồi thử lại.');
+      $('#err').textContent = 'Đang kiểm tra kết nối…';
+      let target = null;
+      for(const u of urls){ if(await alive(u)){ target = u; break; } }
+      if(!target){
+        $('#err').style.color = '#ff7b72';
+        $('#err').textContent = 'Máy tính chưa sẵn sàng qua Internet. Mở chương trình trên máy, chờ dòng "Internet: SẴN SÀNG" rồi thử lại.';
+        target = urls[0];   // vẫn thử địa chỉ mới nhất phòng khi mạng chặn bước kiểm tra
+      }
       $('#err').textContent = 'Đang kết nối…';
-      location.href = url + '/#pw=' + encodeURIComponent(pw);
+      location.href = target + '/#pw=' + encodeURIComponent(pw);
     }catch(e){ $('#err').textContent = e.message; }
   } else {
     const ip = $('#ip').value.trim(), port = $('#port').value.trim() || '8765';

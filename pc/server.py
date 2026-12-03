@@ -18,7 +18,7 @@ from urllib.parse import urlparse, parse_qs, quote, unquote
 from PIL import ImageGrab, Image
 
 PORT = 8765
-VERSION = "4.3"
+VERSION = "4.5"
 
 # ---------- Thư mục ----------
 if getattr(sys, "frozen", False):
@@ -499,10 +499,14 @@ def tunnel_loop():
                 m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
                 if m and m.group(0) != PUBLIC_URL:
                     PUBLIC_URL = m.group(0)
-                    time.sleep(3)   # chờ đường hầm sẵn sàng
-                    ok = publish_url()
+                    ok = False
+                    for _ in range(6):
+                        time.sleep(3)   # chờ đường hầm sẵn sàng rồi đăng ký, thử lại tới khi được
+                        if publish_url():
+                            ok = True
+                            break
                     print("  [i] %s  Internet: %s" % (time.strftime("%H:%M:%S"),
-                          "SẴN SÀNG - điện thoại nhập ID để kết nối" if ok else "đã mở nhưng chưa đăng ký được ID, đang thử lại"))
+                          "SẴN SÀNG - điện thoại nhập ID để kết nối" if ok else "đang thử đăng ký địa chỉ, chờ chút..."))
             proc.wait()
         except Exception as e:
             print("  [!] Lỗi kết nối Internet:", e)
@@ -511,12 +515,13 @@ def tunnel_loop():
         time.sleep(10)
 
 def republish_loop():
-    last_ok = 0
     while True:
-        time.sleep(30)
-        if PUBLIC_URL and time.time() - last_ok > 20 * 60:   # ntfy.sh giữ tin 12 giờ
-            if publish_url():
-                last_ok = time.time()
+        time.sleep(300)   # cứ 5 phút đăng lại địa chỉ hiện tại để điện thoại luôn thấy địa chỉ mới nhất
+        if PUBLIC_URL:
+            for _ in range(3):
+                if publish_url():
+                    break
+                time.sleep(10)
 
 # ---------- WebSocket (tự viết, không cần thư viện) ----------
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -1113,7 +1118,7 @@ def main():
     startup = "--startup" in sys.argv
     os.system("title Dieu Khien May - dang chay")
     conf = load_config()
-    hidden = conf.get("hidden", True)   # mặc định: chạy ẩn
+    hidden = conf.get("hidden", False)   # mặc định: HIỆN cửa sổ; chỉ tự ẩn khi khởi động cùng Windows
     if hidden or startup:
         user32.ShowWindow(kernel32.GetConsoleWindow(), 0)   # SW_HIDE: ẩn hẳn cửa sổ
     # giữ máy không ngủ / tắt màn hình khi đang chạy
