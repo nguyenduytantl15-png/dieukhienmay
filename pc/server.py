@@ -18,7 +18,7 @@ from urllib.parse import urlparse, parse_qs, quote, unquote
 from PIL import ImageGrab, Image
 
 PORT = 8765
-VERSION = "4.5"
+VERSION = "4.6"
 
 # ---------- Thư mục ----------
 if getattr(sys, "frozen", False):
@@ -1114,13 +1114,55 @@ def console_loop(ips):
         elif ch == "i":
             print_banner(ips)
 
+def make_tray(ips):
+    """Biểu tượng khay hệ thống bằng thư viện pystray (chắc chắn hơn). Không có thì trả None."""
+    try:
+        import pystray
+        from PIL import Image, ImageDraw
+    except Exception:
+        return None
+    img = Image.new("RGB", (64, 64), (20, 70, 130))
+    d = ImageDraw.Draw(img)
+    d.ellipse((16, 18, 48, 50), outline=(255, 255, 255), width=5)
+    d.rectangle((29, 10, 35, 34), fill=(20, 70, 130))
+    d.line((32, 12, 32, 32), fill=(255, 255, 255), width=5)
+    def m_info(icon, item): msgbox(info_text(ips))
+    def m_show(icon, item): toggle_console()
+    def m_auto(icon, item):
+        on = not autostart_get(); autostart_set(on)
+        c = load_config(); c["autostart"] = bool(on); save_config(c)
+    def m_quit(icon, item):
+        try: icon.stop()
+        except Exception: pass
+        os._exit(0)
+    menu = pystray.Menu(
+        pystray.MenuItem("Thông tin (ID, mật khẩu)", m_info, default=True),
+        pystray.MenuItem("Hiện / ẩn cửa sổ", m_show),
+        pystray.MenuItem("Khởi động cùng Windows", m_auto, checked=lambda i: bool(autostart_get())),
+        pystray.MenuItem("Thoát", m_quit),
+    )
+    try:
+        return pystray.Icon("DieuKhienMay", img, "Điều Khiển Máy - đang chạy", menu)
+    except Exception:
+        return None
+
+def show_first_info(ips, conf, in_tray):
+    if conf.get("info_shown"):
+        return
+    conf["info_shown"] = True
+    save_config(conf)
+    where = ("Chương trình chạy ẩn ở khay hệ thống (góc phải, cạnh đồng hồ, có thể nằm trong mũi tên ^). "
+             "Bấm chuột phải vào biểu tượng để xem thông tin hoặc thoát."
+             if in_tray else
+             "Cửa sổ đã thu nhỏ xuống thanh Taskbar, bấm vào đó để mở lại.")
+    threading.Thread(target=lambda: msgbox(info_text(ips) + "\n\n" + where), daemon=True).start()
+
 def main():
     startup = "--startup" in sys.argv
     os.system("title Dieu Khien May - dang chay")
     conf = load_config()
-    hidden = conf.get("hidden", False)   # mặc định: HIỆN cửa sổ; chỉ tự ẩn khi khởi động cùng Windows
-    if hidden or startup:
-        user32.ShowWindow(kernel32.GetConsoleWindow(), 0)   # SW_HIDE: ẩn hẳn cửa sổ
+    hidden = conf.get("hidden", False)   # mặc định: HIỆN cửa sổ; chỉ tự thu gọn khi khởi động cùng Windows
+    want_bg = hidden or startup
     # giữ máy không ngủ / tắt màn hình khi đang chạy
     kernel32.SetThreadExecutionState(0x80000000 | 0x00000002 | 0x00000001)
     # khởi động cùng Windows: bật sẵn lần đầu, và cập nhật đường dẫn nếu file .exe bị chuyển chỗ
@@ -1150,20 +1192,23 @@ def main():
     threading.Thread(target=tunnel_loop, daemon=True).start()
     threading.Thread(target=republish_loop, daemon=True).start()
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    threading.Thread(target=lambda: _safe_console(ips), daemon=True).start()
-    # lần đầu tiên chạy ẩn: hiện 1 hộp thoại báo ID/mật khẩu để biết mà kết nối
-    if (hidden or startup) and not conf.get("info_shown"):
-        conf["info_shown"] = True; save_config(conf)
-        threading.Thread(target=lambda: msgbox(info_text(ips) +
-            "\n\nChương trình đang chạy ẩn. Tìm biểu tượng ở khay hệ thống (góc phải, cạnh đồng hồ),\n"
-            "bấm chuột phải để xem lại thông tin hoặc thoát."), daemon=True).start()
-    try:
-        if not run_tray(ips):
-            raise RuntimeError
-    except Exception:
-        # không tạo được biểu tượng khay -> hiện lại cửa sổ để còn điều khiển được
-        toggle_console(True)
-        threading.Event().wait()
+    console = kernel32.GetConsoleWindow()
+    tray = make_tray(ips) if want_bg else None
+    if want_bg and tray is not None:
+        user32.ShowWindow(console, 0)           # ẩn cửa sổ, dùng biểu tượng khay
+        show_first_info(ips, conf, in_tray=True)
+        threading.Thread(target=lambda: _safe_console(ips), daemon=True).start()
+        try:
+            tray.run()                          # chạy vòng lặp biểu tượng khay ở luồng chính
+        except Exception:
+            user32.ShowWindow(console, 6)       # lỗi khay -> thu nhỏ xuống Taskbar
+            _safe_console(ips)
+    elif want_bg:
+        user32.ShowWindow(console, 6)           # SW_MINIMIZE: thu xuống Taskbar (máy không có thư viện khay)
+        show_first_info(ips, conf, in_tray=False)
+        _safe_console(ips)
+    else:
+        _safe_console(ips)                      # mở bình thường: hiện cửa sổ
 
 def _safe_console(ips):
     try:
