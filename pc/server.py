@@ -18,7 +18,7 @@ from urllib.parse import urlparse, parse_qs, quote, unquote
 from PIL import ImageGrab, Image
 
 PORT = 8765
-VERSION = "4.6"
+VERSION = "4.7"
 
 # ---------- Thư mục ----------
 if getattr(sys, "frozen", False):
@@ -1114,6 +1114,14 @@ def console_loop(ips):
         elif ch == "i":
             print_banner(ips)
 
+def _tray_ready(icon, ips):
+    try:
+        icon.visible = True
+        icon.notify("Đang chạy ở khay hệ thống (góc phải, cạnh đồng hồ). "
+                    "Chuột phải vào biểu tượng để xem thông tin hoặc thoát.", "Điều Khiển Máy")
+    except Exception:
+        pass
+
 def make_tray(ips):
     """Biểu tượng khay hệ thống bằng thư viện pystray (chắc chắn hơn). Không có thì trả None."""
     try:
@@ -1161,7 +1169,7 @@ def main():
     startup = "--startup" in sys.argv
     os.system("title Dieu Khien May - dang chay")
     conf = load_config()
-    hidden = conf.get("hidden", False)   # mặc định: HIỆN cửa sổ; chỉ tự thu gọn khi khởi động cùng Windows
+    hidden = conf.get("hidden", True)    # mặc định: xuống khay hệ thống (đặt {"hidden": false} trong caidat.json để luôn hiện cửa sổ)
     want_bg = hidden or startup
     # giữ máy không ngủ / tắt màn hình khi đang chạy
     kernel32.SetThreadExecutionState(0x80000000 | 0x00000002 | 0x00000001)
@@ -1199,7 +1207,7 @@ def main():
         show_first_info(ips, conf, in_tray=True)
         threading.Thread(target=lambda: _safe_console(ips), daemon=True).start()
         try:
-            tray.run()                          # chạy vòng lặp biểu tượng khay ở luồng chính
+            tray.run(setup=lambda ic: _tray_ready(ic, ips))   # chạy vòng lặp biểu tượng khay ở luồng chính
         except Exception:
             user32.ShowWindow(console, 6)       # lỗi khay -> thu nhỏ xuống Taskbar
             _safe_console(ips)
