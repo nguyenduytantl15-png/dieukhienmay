@@ -90,6 +90,7 @@ html,body{margin:0;height:100%;background:#0b0f14;color:#e6edf3;font-family:syst
     <button id="bPower">⏻</button>
     <button id="bClip">📋</button>
     <button id="bFiles">📁</button>
+    <button id="bLockBar">🔐</button>
     <span class="grow"></span>
     <span id="lat"></span>
     <button id="bRot" style="display:none">⟳</button>
@@ -101,7 +102,10 @@ html,body{margin:0;height:100%;background:#0b0f14;color:#e6edf3;font-family:syst
   <textarea id="kb" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
   <div id="power"><div class="pcard">
     <h1>⏻ Nguồn máy tính <button class="x" data-close="power">✕</button></h1>
-    <button class="pbtn" data-pw="lock">🔒 Khóa màn hình</button>
+    <button class="pbtn" id="bLock" style="border-color:#2f81f7">🔐 Khóa máy (chỉ mở bằng mật khẩu)</button>
+    <button class="pbtn" id="bUnlock">🔓 Mở khóa máy</button>
+    <div style="height:1px;background:#2a3340;margin:10px 0"></div>
+    <button class="pbtn" data-pw="lock">🔒 Khóa màn hình Windows</button>
     <button class="pbtn" data-pw="sleep">🌙 Cho máy ngủ</button>
     <button class="pbtn" data-pw="logoff">↪ Đăng xuất</button>
     <button class="pbtn danger" data-pw="restart">🔄 Khởi động lại</button>
@@ -639,7 +643,11 @@ for(const id of ['power','clip','files']) $('#'+id).addEventListener('click', e 
 bind($('#bPower'), () => openOv('power'));
 bind($('#bClip'), () => { openOv('clip'); });
 bind($('#bFiles'), () => { openOv('files'); loadFs(fsPath); });
+bind($('#bLockBar'), () => { wsSend({t:'lock'}); vibrate(25); status('🔐 Đã khóa máy tính — mở bằng mật khẩu'); });
 
+// khóa máy riêng (mở ngay, không cần xác nhận 2 lần)
+$('#bLock').onclick = () => { wsSend({t:'lock'}); vibrate(20); status('Đã khóa máy tính'); closeOv('power'); };
+$('#bUnlock').onclick = () => { wsSend({t:'unlock'}); vibrate(10); status('Đã mở khóa máy tính'); closeOv('power'); };
 // nguồn: bấm 2 lần để xác nhận
 let pendPw = null, pwTimer = null;
 for(const b of document.querySelectorAll('#power [data-pw]')){

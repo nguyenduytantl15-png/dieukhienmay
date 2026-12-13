@@ -18,7 +18,7 @@ from urllib.parse import urlparse, parse_qs, quote, unquote
 from PIL import ImageGrab, Image
 
 PORT = 8765
-VERSION = "4.7"
+VERSION = "4.9"
 
 # ---------- Thư mục ----------
 if getattr(sys, "frozen", False):
@@ -282,6 +282,132 @@ def do_power(action):
             subprocess.Popen(cmd, shell=True, creationflags=0x08000000)
         except Exception:
             pass
+
+# ---------- Khóa máy riêng (màn hình khóa phủ kín, chỉ mở bằng mật khẩu) ----------
+class KBDLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [("vkCode", wt.DWORD), ("scanCode", wt.DWORD), ("flags", wt.DWORD),
+                ("time", wt.DWORD), ("dwExtraInfo", ctypes.c_void_p)]
+
+_LRESULT = ctypes.c_ssize_t
+_HOOKPROC = ctypes.CFUNCTYPE(_LRESULT, ctypes.c_int, wt.WPARAM, wt.LPARAM)
+user32.SetWindowsHookExW.restype = ctypes.c_void_p
+user32.CallNextHookEx.restype = _LRESULT
+user32.CallNextHookEx.argtypes = (ctypes.c_void_p, ctypes.c_int, wt.WPARAM, wt.LPARAM)
+user32.UnhookWindowsHookEx.argtypes = (ctypes.c_void_p,)
+
+def _kbd_proc(nCode, wParam, lParam):
+    if nCode == 0:
+        try:
+            vk = ctypes.cast(lParam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents.vkCode
+            alt = bool(user32.GetAsyncKeyState(0x12) & 0x8000)
+            ctrl = bool(user32.GetAsyncKeyState(0x11) & 0x8000)
+            if vk in (0x5B, 0x5C):                 # phím Windows trái/phải
+                return 1
+            if vk == 0x09 and alt:                 # Alt+Tab
+                return 1
+            if vk == 0x1B and (alt or ctrl):       # Alt+Esc, Ctrl+Esc, Ctrl+Shift+Esc
+                return 1
+            if vk == 0x73 and alt:                 # Alt+F4
+                return 1
+        except Exception:
+            pass
+    return user32.CallNextHookEx(None, nCode, wParam, lParam)
+
+def run_lock_window(stop):
+    import tkinter as tk
+    hook = {"id": None, "proc": None}
+    def install_hook():
+        proc = _HOOKPROC(_kbd_proc)
+        hook["proc"] = proc   # giữ tham chiếu khỏi bị dọn rác
+        hook["id"] = user32.SetWindowsHookExW(13, proc, kernel32.GetModuleHandleW(None), 0)
+    def uninstall_hook():
+        if hook["id"]:
+            try:
+                user32.UnhookWindowsHookEx(hook["id"])
+            except Exception:
+                pass
+            hook["id"] = None
+
+    root = tk.Tk()
+    root.overrideredirect(True)
+    vx, vy = user32.GetSystemMetrics(76), user32.GetSystemMetrics(77)
+    vw, vh = user32.GetSystemMetrics(78), user32.GetSystemMetrics(79)
+    root.geometry("%dx%d+%d+%d" % (vw or 1920, vh or 1080, vx, vy))
+    root.configure(bg="#0b0f14")
+    root.attributes("-topmost", True)
+
+    f = tk.Frame(root, bg="#0b0f14")
+    f.place(relx=0.5, rely=0.5, anchor="center")
+    tk.Label(f, text="🔒", font=("Segoe UI Emoji", 60), bg="#0b0f14", fg="#2f81f7").pack()
+    tk.Label(f, text="MÁY ĐÃ KHÓA", font=("Segoe UI", 26, "bold"), bg="#0b0f14", fg="#e6edf3").pack(pady=(6, 2))
+    tk.Label(f, text="Nhập mật khẩu để mở khóa", font=("Segoe UI", 13), bg="#0b0f14", fg="#9da7b3").pack(pady=(0, 14))
+    ent = tk.Entry(f, show="●", font=("Segoe UI", 20), justify="center", width=16,
+                   bg="#151b23", fg="#ffffff", insertbackground="#ffffff", relief="flat")
+    ent.pack(ipady=8)
+    stt = tk.Label(f, text="", font=("Segoe UI", 12), bg="#0b0f14", fg="#ff7b72")
+    stt.pack(pady=8)
+
+    def close():
+        uninstall_hook()
+        try:
+            root.destroy()
+        except Exception:
+            pass
+
+    def attempt(event=None):
+        if ent.get() == PASSWORD:
+            close()
+        else:
+            stt.config(text="Sai mật khẩu, thử lại")
+            ent.delete(0, "end")
+
+    ent.bind("<Return>", attempt)
+    tk.Button(f, text="Mở khóa", font=("Segoe UI", 14), bg="#2f81f7", fg="#ffffff",
+              relief="flat", activebackground="#2f81f7", command=attempt).pack(pady=6, ipadx=12, ipady=4)
+
+    def keep_front():
+        try:
+            root.attributes("-topmost", True)
+            root.lift()
+            ent.focus_force()
+        except Exception:
+            pass
+        root.after(400, keep_front)
+
+    def poll_stop():
+        if stop.is_set():
+            close()
+        else:
+            root.after(150, poll_stop)
+
+    install_hook()
+    keep_front()
+    poll_stop()
+    root.mainloop()
+
+class Locker:
+    def __init__(self):
+        self._lk = threading.Lock()
+        self._stop = None
+        self._thread = None
+    def lock(self):
+        with self._lk:
+            if self._thread and self._thread.is_alive():
+                return
+            self._stop = threading.Event()
+            self._thread = threading.Thread(target=self._run, args=(self._stop,), daemon=True)
+            self._thread.start()
+    def unlock(self):
+        with self._lk:
+            if self._stop:
+                self._stop.set()
+    def _run(self, stop):
+        try:
+            run_lock_window(stop)
+        except Exception as e:
+            print("  [!] Lỗi khóa máy:", e)
+
+LOCKER = Locker()
 
 # ---------- Clipboard (bộ nhớ tạm) ----------
 CF_UNICODETEXT = 13
@@ -605,6 +731,10 @@ def ws_reader(sess):
             sess.force = True
         elif t == "power":
             do_power(m.get("a"))
+        elif t == "lock":
+            LOCKER.lock()
+        elif t == "unlock":
+            LOCKER.unlock()
         elif t == "setclip":
             set_clipboard(str(m.get("s", ""))[:200000])
         elif t == "getclip":

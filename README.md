@@ -84,3 +84,11 @@ Khi đang điều khiển, trên thanh công cụ có thêm 3 nút:
 - **📁 Chép file**: duyệt ổ đĩa/thư mục của máy tính, bấm file để tải về điện thoại (lưu ở thư mục Download), hoặc bấm "Gửi file" để đưa file từ điện thoại lên thư mục đang mở.
 
 Cập nhật: đổi `pc/server.py`, `pc/web/index.html` và thư mục `android`. Build lại cả .exe lẫn APK.
+
+## Khóa máy riêng (bản 4.8)
+Trong bảng ⏻ Nguồn có 2 nút mới:
+- **🔐 Khóa máy (chỉ mở bằng mật khẩu)**: máy tính hiện màn hình khóa phủ kín, chặn Alt+Tab và phím Windows. Chỉ mở được khi nhập đúng **mật khẩu máy tính** (gõ trên máy) hoặc bấm **🔓 Mở khóa máy** từ điện thoại.
+- Khác với "Khóa màn hình Windows" (khóa về màn hình đăng nhập Windows bình thường).
+
+Lưu ý: tổ hợp Ctrl+Alt+Del là của Windows nên không chặn được hoàn toàn; người dùng tinh ý vẫn có thể mở Task Manager qua đó. Với học sinh thì mức khóa này là đủ.
+Chỉ đổi `pc/server.py` và `pc/web/index.html`, build lại .exe. **Không cần build lại APK** (nút mới nằm trong màn hình điều khiển do máy tính cung cấp).
